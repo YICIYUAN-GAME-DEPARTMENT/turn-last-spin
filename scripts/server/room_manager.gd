@@ -3,6 +3,7 @@ extends Node
 signal room_event(player_id: int, kind: String, payload: Dictionary)
 
 const Rules = preload("res://scripts/core/game_rules.gd")
+const PlayerName = preload("res://scripts/core/player_name.gd")
 const MatchSession = preload("res://scripts/server/match_session.gd")
 const CODE_LENGTH := 6
 const CODE_ALPHABET := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -25,7 +26,7 @@ func handle_command(player_id: int, kind: String, payload: Dictionary) -> void:
 		if room != null:
 			_error(player_id, "你已经在房间中。")
 		else:
-			_enter_room(player_id, kind, payload.get("code"))
+			_enter_room(player_id, kind, payload.get("code"), payload.get("name", ""))
 		return
 	if room == null or payload.get("code") != room.code:
 		_error(player_id, "你不在此房间。")
@@ -66,7 +67,11 @@ func handle_command(player_id: int, kind: String, payload: Dictionary) -> void:
 		"transfer_owner", "remove_member":
 			_manage_member(room, player_id, kind, payload.get("target_id"))
 
-func _enter_room(player_id: int, kind: String, raw_code: Variant) -> void:
+func _enter_room(player_id: int, kind: String, raw_code: Variant, raw_name: Variant) -> void:
+	var name: String = PlayerName.normalize(raw_name)
+	if not raw_name is String or (name.is_empty() and not raw_name.strip_edges().is_empty()):
+		_error(player_id, "昵称必须为 1～20 个可显示字符。")
+		return
 	var room: Room
 	if kind == "create_room":
 		room = Room.new()
@@ -85,14 +90,15 @@ func _enter_room(player_id: int, kind: String, raw_code: Variant) -> void:
 		if room.members.size() >= Rules.MAX_PLAYERS:
 			_error(player_id, "房间人数已满。")
 			return
-	var used_names: Array = []
-	for member in room.members.values():
-		used_names.append(member["name"])
-	var name: String
-	for letter in "abcdefghijkl":
-		if letter not in used_names:
-			name = letter
-			break
+	# 未设置昵称的旧客户端仍沿用默认席位名；自定义昵称不参与身份判定。
+	if name.is_empty():
+		var used_names: Array = []
+		for member in room.members.values():
+			used_names.append(member["name"])
+		for letter in "abcdefghijkl":
+			if letter not in used_names:
+				name = letter
+				break
 	room.members[player_id] = {"id": player_id, "name": name, "ready": false, "online": true, "can_resume": true}
 	_player_rooms[player_id] = room
 	_publish_lobby(room)
@@ -174,7 +180,7 @@ func _remove_member(room: Room, player_id: int, message: String) -> void:
 	if room.match_session == null:
 		room.members.erase(player_id)
 	else:
-		# 正在进行的牌局保留席位，显式离房后该席位不能重连。
+		# 保留显示名供本轮结果展示，但此席位永久离房、不得重连。
 		room.members[player_id]["online"] = false
 		room.members[player_id]["can_resume"] = false
 	_update_owner(room)
@@ -182,7 +188,7 @@ func _remove_member(room: Room, player_id: int, message: String) -> void:
 		if member["online"] or member["can_resume"]:
 			_publish_members(room)
 			if room.match_session != null:
-				room.match_session.player_disconnected(player_id)
+				room.match_session.player_forfeited(player_id)
 			return
 	_rooms.erase(room.code)
 	if room.match_session != null:

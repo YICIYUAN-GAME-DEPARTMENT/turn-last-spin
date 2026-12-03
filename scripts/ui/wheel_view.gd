@@ -712,21 +712,27 @@ func _draw_seat_plates(center: Vector2, radius: float) -> void:
 			Ink.draw_rubber_stamp(self, Vector2(rect.end.x - 28.0, rect.position.y + 4.0),
 				stamp_txt, _ui_font, 11, stamp_col, 8.0, id + 50, Ink.PAPER_CARD)
 
+func _local_rim_caption(seat: Dictionary, is_hit: bool) -> String:
+	var parts: Array[String] = ["♦ %s（你）" % str(seat["name"])]
+	if seat.has("hp"):
+		parts.append("HP %d" % int(seat["hp"]))
+	if is_hit:
+		parts.append("已防御" if hit_defended else "命中!")
+	return "  ·  ".join(parts)
+
 func _draw_local_rim_badge(center: Vector2, radius: float, seat: Dictionary, is_hit: bool) -> void:
-	# 本人（6点钟位置）的精炼名牌条，紧贴桌下沿，手牌在下方扇形区显示
-	var badge_w := 178.0
+	# 本人名牌使用真实昵称，并保留本人标记和 HP；按文字宽度扩展原名牌。
+	var caption := _local_rim_caption(seat, is_hit)
+	var font_size := 13
+	var text_width := _ui_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var badge_w := maxf(178.0, text_width + 24.0)
 	var badge_h := 28.0
 	var pos := Vector2(center.x - badge_w * 0.5, center.y + radius + 24.0)
 	var rect := Rect2(pos, Vector2(badge_w, badge_h))
 	var bg := Color("fdf2f3") if is_hit else Ink.INK
 	var fg := Ink.CRIMSON if is_hit else Ink.PAPER_CARD
 	Ink.draw_pen_rect(self, rect, bg, Ink.CRIMSON if is_hit else Ink.INK, 1.8, 99, 0.6, 1.2)
-	var parts: Array[String] = ["♦ 你"]
-	if seat.has("hp"):
-		parts.append("HP %d" % int(seat["hp"]))
-	if is_hit:
-		parts.append("已防御" if hit_defended else "命中!")
-	Ink.draw_centered_text(self, _ui_font, "  ·  ".join(parts), rect.get_center(), 13, fg)
+	Ink.draw_centered_text(self, _ui_font, caption, rect.get_center(), font_size, fg)
 
 func _draw_card_face_mini(rect: Rect2, card: Dictionary, is_table: bool, alpha: float = 1.0) -> void:
 	var played: bool = bool(card.get("played", false))

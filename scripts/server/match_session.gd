@@ -19,6 +19,7 @@ var _commits: Dictionary = {}
 var _actions: Dictionary = {}
 var _settlement_choices: Dictionary = {}
 var _offline: Dictionary = {}
+var _pending_forfeits: Array = []
 var _last_result: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _timer := Timer.new()
@@ -123,6 +124,17 @@ func player_disconnected(player_id: int) -> void:
 	elif _state.get("phase") == "settlement":
 		_finish_settlement_if_ready()
 
+func player_forfeited(player_id: int) -> void:
+	if is_finished() or not _state["alive"].has(player_id) or _pending_forfeits.has(player_id):
+		return
+	_pending_forfeits.append(player_id)
+	# 只剩一名参赛者时直接终局；不让已退场者继续决定最后一人的生死。
+	if _state["alive"].size() - _pending_forfeits.size() < 2:
+		_offline[player_id] = true
+		_retire_before_round()
+		return
+	player_disconnected(player_id)
+
 func player_reconnected(player_id: int) -> void:
 	_offline.erase(player_id)
 
@@ -160,6 +172,8 @@ func _sync_wallets() -> void:
 		_send_wallet(int(id))
 
 func _begin_intro() -> void:
+	if _retire_before_round():
+		return
 	if _state["alive"].size() < 2:
 		return
 	_state["phase"] = "round_intro"
@@ -170,6 +184,8 @@ func _begin_intro() -> void:
 		"public": Rules.public_state(_state), "duration": duration})
 
 func _begin_round() -> void:
+	if _retire_before_round():
+		return
 	Rules.begin_round(_state, _rng)
 	_commits.clear()
 	_actions.clear()
@@ -241,7 +257,8 @@ func _finish_settlement() -> void:
 		if _settlement_choices[id]:
 			super_players.append(id)
 	var before: Dictionary = _state["balances"].duplicate()
-	var outcome: Dictionary = Rules.finish_round(_state, _actions, super_players)
+	var outcome: Dictionary = Rules.finish_round(_state, _actions, super_players, _pending_forfeits)
+	_pending_forfeits.clear()
 	_settlement_choices.clear()
 	_actions.clear()
 	if not outcome.get("ok", false) or not outcome.get("stats_valid", false):
@@ -267,6 +284,20 @@ func _finish_settlement() -> void:
 			delay += PresentationTiming.TOMBSTONE_FALL_SECONDS + PresentationTiming.TOMBSTONE_IMPACT_SECONDS
 		_timer.start(delay)
 		_deadline_ms = Time.get_ticks_msec() + int(delay * 1000)
+
+func _retire_before_round() -> bool:
+	if _pending_forfeits.is_empty():
+		return false
+	var outcome: Dictionary = Rules.retire_between_rounds(_state, _pending_forfeits)
+	_pending_forfeits.clear()
+	_sync_wallets()
+	if _state["phase"] != "ended":
+		return false
+	_timer.stop()
+	outcome["match_id"] = _match_id
+	_last_result = outcome.duplicate(true)
+	room_update.emit("round_result", outcome)
+	return true
 
 func _abort(message: String) -> void:
 	_timer.stop()

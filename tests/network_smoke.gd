@@ -12,6 +12,10 @@ func _initialize() -> void:
 func _run() -> void:
 	if not await _open_client():
 		return
+	var nickname := _option("turn-nickname", "")
+	if not nickname.is_empty():
+		# 测试独立客户端的会话昵称，不覆盖真实用户配置。
+		_game.nickname = nickname
 	var code := _option("turn-room", "")
 	var owner := code.is_empty()
 	var expected_players := clampi(int(_option("turn-players", "2")), 2, 12)
@@ -38,10 +42,21 @@ func _run() -> void:
 	if not _in_room_as_expected(owner):
 		_fail("房主/玩家身份不正确")
 		return
+	if not nickname.is_empty() and _game.name_for(_game.local_id()) != nickname:
+		_fail("权威大厅没有保留客户端发送的昵称")
+		return
 	_game.set_ready(true)
 	if not await _until(func(): return _game.members.size() == expected_players and _game.all_ready(), 25.0):
 		_fail("未达到全员准备")
 		return
+	var other_name := _option("turn-other-name", "")
+	if not other_name.is_empty():
+		var other_found: bool = _game.members.any(func(member: Dictionary) -> bool:
+			return member["id"] != _game.local_id() and member["name"] == other_name)
+		if not other_found:
+			_fail("权威大厅未广播其他玩家的真实昵称")
+			return
+		print("TURN_SMOKE_NAMES_OK own=%s other=%s" % [nickname, other_name])
 	if owner:
 		_game.request_start()
 	if not await _until(func(): return _game.phase == "choosing", 7.0):

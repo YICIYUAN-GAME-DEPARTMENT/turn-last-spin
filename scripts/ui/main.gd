@@ -13,6 +13,7 @@ const MemberRowScript = preload("res://scripts/ui/lobby_member_row.gd")
 @onready var game = $Session
 @onready var paper_bg = $Background
 @onready var mode_menu = $ModeMenu
+@onready var nickname_input: LineEdit = $ModeMenu/Stage/NicknameInput
 @onready var online_menu: Control = %OnlineMenu
 @onready var online_backdrop = %OnlineBackdrop
 @onready var online_title: Label = %OnlineTitle
@@ -64,8 +65,13 @@ var auto_expected_players: int = 2
 var auto_initial_lives: int = 1
 var auto_silent: bool = false
 var _copy_reset_timer: Timer
+var _leaving := false
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	nickname_input.text = game.nickname
+	nickname_input.focus_exited.connect(_save_nickname)
+	nickname_input.text_submitted.connect(func(_value: String): _save_nickname())
 	address_input.text = str(ProjectSettings.get_setting("turn/network/server_address", "127.0.0.1"))
 	lives_spin.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mode_picker.add_item("经典模式  ·  CLASSIC", Rules.Mode.CLASSIC)
@@ -115,12 +121,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_close_room_settings()
 			get_viewport().set_input_as_handled()
 
+func _save_nickname() -> void:
+	if game.set_nickname(nickname_input.text):
+		nickname_input.text = game.nickname
+	else:
+		nickname_input.text = game.nickname
+		nickname_input.placeholder_text = "昵称无效，请输入 1～20 个字符"
+
 func _on_online_game() -> void:
+	_save_nickname()
 	mode_selected = true
 	_refresh()
 	address_input.grab_focus()
 
 func _start_local_mode(mode: Rules.Mode) -> void:
+	_save_nickname()
 	local_game_mode = mode
 	mode_selected = true
 	game.start_local_test(local_player_count, local_initial_lives, local_game_mode)
@@ -134,10 +149,22 @@ func _on_local_initial_lives_changed(lives: int) -> void:
 	_on_return()
 
 func _on_menu() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	_room_settings_open = false
 	if game.role == "client" and game.phase != "offline":
-		game.disconnect_server()
+		await game.disconnect_server()
 	get_tree().reload_current_scene()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and not _leaving:
+		_leaving = true
+		if mode_menu.visible:
+			_save_nickname()
+		if game.role == "client":
+			await game.disconnect_server()
+		get_tree().quit()
 
 func _on_connect_submitted(_text: String) -> void:
 	_on_host()

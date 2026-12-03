@@ -6,10 +6,16 @@ const Settings = preload("res://scripts/core/economy_settings.gd")
 static func initialize(state: Dictionary, values: Dictionary) -> void:
 	state["economy"] = Settings.new().values() if values.is_empty() else values.duplicate(true)
 	state["balances"] = {}
+	state["greed_pool"] = 0
 	state["special_cards"] = {}
 	for id in state["alive"]:
 		state["balances"][id] = state["economy"]["starting_balance"]
 		state["special_cards"][id] = {}
+
+static func forfeit_balance(state: Dictionary, id: int, greed: bool) -> void:
+	if greed:
+		state["greed_pool"] += int(state["balances"][id])
+	state["balances"][id] = 0
 
 static func wallet(state: Dictionary, id: int) -> Dictionary:
 	return {
@@ -80,6 +86,10 @@ static func pay_round(state: Dictionary, card_players: Dictionary, hit_peer: int
 	if not recipients.is_empty():
 		@warning_ignore("integer_division")
 		var inheritance: int = int(balances[hit_peer]) * int(state["economy"]["inheritance_percent"]) / 100
+		# 仅在贪婪模式分配永久退出者入池的筹码；无人可分则结转。
+		if keep_seat:
+			inheritance += int(state["greed_pool"])
+			state["greed_pool"] = 0
 		@warning_ignore("integer_division")
 		var share: int = inheritance / recipients.size()
 		var remainder: int = inheritance % recipients.size()

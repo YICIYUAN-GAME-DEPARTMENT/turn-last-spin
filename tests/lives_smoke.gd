@@ -35,8 +35,8 @@ func _run() -> void:
 			ok = _check(int(result["eliminated"]) == 1, "zero lives eliminates player 1") and ok
 			ok = _check(int(result["winner"]) == 2, "player 2 wins") and ok
 	var stats: Dictionary = Rules.statistics(state)
-	ok = _check(int(stats["issued"]) == 6, "2 players x 3 rounds = 6 dealt") and ok
-	ok = _check(int(stats["discarded"]) == 3 and int(stats["held"]) == 3, "dead player discarded; winner kept cards") and ok
+	ok = _check(int(stats["issued"]) == 4, "two players reach capacity after two rounds") and ok
+	ok = _check(int(stats["discarded"]) == 2 and int(stats["held"]) == 2, "dead player discarded; winner kept cards") and ok
 	ok = _check(int(Rules.make_state([1, 2], 99)["initial_lives"]) == 5, "initial lives clamp to 5") and ok
 	ok = _check(int(Rules.make_state([1, 2], -3)["initial_lives"]) == 1, "initial lives clamp to 1") and ok
 	var ids: Array = []
@@ -52,9 +52,9 @@ func _run() -> void:
 		rounds += 1
 	ok = _check(rounds == 55, "12 players x 5 hits on earliest surviving player = 55 rounds") and ok
 	ok = _check(long_game["alive"].size() == 1, "12-player game ends with a winner") and ok
-	ok = _check(int(Rules.statistics(long_game)["issued"]) == 385, "55 rounds, total 385 dealt") and ok
+	ok = _check(int(Rules.statistics(long_game)["issued"]) == 24, "55 rounds, all 12 players reach capacity") and ok
 	if ok:
-		print("TURN_LIVES_OK two_players=3_rounds twelve_players=55_rounds issued=385")
+		print("TURN_LIVES_OK two_players=3_rounds twelve_players=55_rounds issued=24")
 		quit(0)
 	else:
 		quit(2)

@@ -200,6 +200,16 @@ title_text = "返回主菜单"
 english_tag = "ESC"
 mono_font = SubResource("TypewriterMono")
 
+[node name="NicknameInput" type="LineEdit" parent="Stage"]
+layout_mode = 0
+offset_left = 76.0
+offset_top = 752.0
+offset_right = 405.0
+offset_bottom = 796.0
+max_length = 20
+placeholder_text = "输入你的昵称（可选）"
+tooltip_text = "显示名称，自动保存在本地"
+
 [node name="Transition" type="CanvasLayer" parent="."]
 layer = 10
 

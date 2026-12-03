@@ -4,6 +4,8 @@ signal changed
 
 const NetBridge = preload("res://scripts/network/net_bridge.gd")
 const Rules = preload("res://scripts/core/game_rules.gd")
+const PlayerName = preload("res://scripts/core/player_name.gd")
+const PROFILE_PATH := "user://player_profile.cfg"
 const Commit = preload("res://scripts/network/action_commit.gd")
 const MatchSession = preload("res://scripts/server/match_session.gd")
 const EconomySettings = preload("res://scripts/core/economy_settings.gd")
@@ -17,6 +19,7 @@ const RESUME_WINDOW_MS := 60000
 var role := "none" # none / client / local
 var phase := "offline"
 var status := "等待连接专服。"
+var nickname := ""
 var room_code := ""
 var owner_id := 0
 var members: Array = []
@@ -45,6 +48,7 @@ var match_id := 0
 var confirmed_count := 0
 var _player_id := 0
 var _resume_token := ""
+var _disconnect_after_leave := false
 var _address := ""
 var _port := NetBridge.DEFAULT_PORT
 var _trusted_ca: X509Certificate
@@ -56,6 +60,9 @@ var _connection_timer := Timer.new()
 var _retry_timer := Timer.new()
 
 func _ready() -> void:
+	var profile := ConfigFile.new()
+	if profile.load(PROFILE_PATH) == OK:
+		nickname = PlayerName.normalize(profile.get_value("player", "nickname", ""))
 	_net.connected_to_server.connect(_on_connected)
 	_net.connection_error.connect(_on_connection_error)
 	_net.server_lost.connect(_on_server_lost)
@@ -66,6 +73,20 @@ func _ready() -> void:
 	_retry_timer.one_shot = true
 	_connection_timer.timeout.connect(func(): _on_connection_error("连接超时，请确认地址、端口或版本。"))
 	_retry_timer.timeout.connect(_retry_connection)
+
+func set_nickname(value: String) -> bool:
+	var normalized: String = PlayerName.normalize(value)
+	if normalized.is_empty() and not value.strip_edges().is_empty():
+		return false
+	if normalized == nickname:
+		return true
+	nickname = normalized
+	var profile := ConfigFile.new()
+	profile.load(PROFILE_PATH)
+	profile.set_value("player", "nickname", nickname)
+	if profile.save(PROFILE_PATH) != OK:
+		push_warning("无法保存本地昵称配置。")
+	return true
 
 func local_id() -> int:
 	return 1 if role == "local" else _player_id
@@ -84,7 +105,7 @@ func start_local_test(player_count: int, lives: int, mode: Rules.Mode = Rules.Mo
 	_clear_room()
 	game_mode = mode
 	initial_lives = clampi(lives, 1, Rules.MAX_INITIAL_LIVES)
-	members = [{"id": 1, "name": "本地玩家", "ready": true, "online": true}]
+	members = [{"id": 1, "name": nickname if not nickname.is_empty() else "本地玩家", "ready": true, "online": true}]
 	var ids: Array = [1]
 	for id in range(2, clampi(player_count, 2, Rules.MAX_PLAYERS) + 1):
 		ids.append(id)
@@ -204,15 +225,24 @@ func connect_server(address: String, port: int, trusted_ca: X509Certificate = nu
 	_start_connection()
 
 func disconnect_server() -> void:
-	_reset_connection("已退出服务器.")
+	# 先等待可靠的离房回执，再关闭传输。否则服务端只能按临时掉线处理。
+	if role == "client" and not room_code.is_empty() and phase not in ["connecting", "reconnecting"]:
+		if not _disconnect_after_leave:
+			_disconnect_after_leave = true
+			_connection_timer.start(CONNECT_TIMEOUT)
+			leave_room()
+		while _disconnect_after_leave:
+			await changed
+	else:
+		_reset_connection("已退出服务器。")
 
 func create_room() -> void:
 	if phase == "connected":
-		_net.send_command("create_room", {})
+		_net.send_command("create_room", {"name": nickname})
 
 func join_room(code: String) -> void:
 	if phase == "connected":
-		_net.send_command("join_room", {"code": code.strip_edges().to_upper()})
+		_net.send_command("join_room", {"code": code.strip_edges().to_upper(), "name": nickname})
 
 func leave_room() -> void:
 	if not room_code.is_empty() and phase not in ["connecting", "reconnecting"]:
@@ -265,7 +295,9 @@ func _on_connected() -> void:
 	_net.send_command("hello", {"version": NetBridge.PROTOCOL_VERSION, "resume_token": _resume_token})
 
 func _on_server_lost() -> void:
-	if phase == "reconnecting":
+	if _disconnect_after_leave:
+		_reset_connection("连接已关闭，服务端将在重连期限结束后回收席位。")
+	elif phase == "reconnecting":
 		_on_connection_error("等待重新连接…")
 	elif not room_code.is_empty() and not _resume_token.is_empty():
 		phase = "reconnecting"
@@ -275,6 +307,9 @@ func _on_server_lost() -> void:
 		_reset_connection("服务器已断开，可以重新连接。")
 
 func _on_connection_error(message: String) -> void:
+	if _disconnect_after_leave:
+		_reset_connection("离房回执超时，服务端将在重连期限结束后回收席位。")
+		return
 	_connection_timer.stop()
 	_net.close_connection()
 	if phase == "reconnecting":
@@ -290,6 +325,7 @@ func _retry_connection() -> void:
 	_start_connection()
 
 func _reset_connection(message: String) -> void:
+	_disconnect_after_leave = false
 	_connection_timer.stop()
 	_retry_timer.stop()
 	_net.close_connection()
@@ -358,6 +394,9 @@ func _on_client_event(kind: String, payload: Dictionary) -> void:
 			_read_roster(payload)
 			changed.emit()
 		"room_left":
+			if _disconnect_after_leave:
+				_reset_connection("已永久退出房间。")
+				return
 			phase = "connected"
 			_clear_room()
 			_set_status(payload.get("message", "已离开房间"))
@@ -459,7 +498,7 @@ func _on_client_event(kind: String, payload: Dictionary) -> void:
 			last_result = payload.duplicate(true)
 			public = payload.get("public", {}).duplicate(true)
 			game_mode = public.get("mode", game_mode)
-			phase = "ended" if int(payload.get("winner", 0)) != 0 else "result"
+			phase = "ended" if public.get("phase") == "ended" or int(payload.get("winner", 0)) != 0 else "result"
 			_show_round_result()
 		"aborted":
 			phase = "aborted"
@@ -513,7 +552,9 @@ func _apply_snapshot(payload: Dictionary) -> void:
 		_set_status("对局状态已恢复。")
 
 func _show_round_result() -> void:
-	if last_result.has("hit_peer"):
+	if last_result.get("forfeited", []).has(last_result.get("hit_peer", 0)):
+		_set_status("%s 已永久退出对局。" % name_for(int(last_result["hit_peer"])))
+	elif last_result.has("hit_peer"):
 		var hit: String = name_for(int(last_result["hit_peer"]))
 		if game_mode == Rules.Mode.GREED:
 			_set_status("%s %s" % [hit, "保住金币" if last_result.get("defended", false) else "被命中，金币清零"])
