@@ -2,6 +2,8 @@ extends Control
 const Rules = preload("res://scripts/core/game_rules.gd")
 const NetBridge = preload("res://scripts/network/net_bridge.gd")
 const MemberRowScript = preload("res://scripts/ui/lobby_member_row.gd")
+const TutorialProgress = preload("res://scripts/core/tutorial_progress.gd")
+const TutorialPrompt = preload("res://scripts/ui/tutorial_prompt.gd")
 ## 启动菜单、联机场景（连线 / 建房加房 / 房间大厅）、独立房间设置页与对局界面。
 
 @export_group("本地测试")
@@ -29,11 +31,13 @@ const MemberRowScript = preload("res://scripts/ui/lobby_member_row.gd")
 @onready var lobby_protocol_line: Label = %LobbyProtocolLine
 @onready var message_label: Label = %Message
 @onready var connect_stage: Control = %ConnectStage
+@onready var connect_zone_tag: Label = $OnlineMenu/DarkZone/ConnectStage/ZoneTag
 @onready var dispatch_stage: Control = %DispatchStage
 @onready var lobby_stage: Control = %LobbyStage
 @onready var address_input: LineEdit = %AddressInput
 @onready var port_input: LineEdit = %PortInput
 @onready var connection_row: HBoxContainer = %ConnectionRow
+@onready var network_hint: Label = %NetworkHint
 @onready var host_button = %HostButton
 @onready var create_room_button = %CreateRoomButton
 @onready var join_button = %JoinButton
@@ -63,6 +67,7 @@ var _room_settings_open: bool = false
 var _was_online_visible: bool = false
 var _was_in_match: bool = false
 var _active_online_stage: String = ""
+var _auto_connect_pending: bool = false
 var _online_anim: Tween
 var _settings_anim: Tween
 var auto_smoke: bool = false
@@ -73,9 +78,12 @@ var auto_expected_players: int = 2
 var auto_initial_lives: int = 1
 var auto_silent: bool = false
 var _copy_reset_timer: Timer
+var _tutorial_prompt: TutorialPrompt
+var _tutorial_test_btn: Button
 
 func _ready() -> void:
 	address_input.text = str(ProjectSettings.get_setting("turn/network/server_address", "127.0.0.1"))
+	port_input.text = str(ProjectSettings.get_setting("turn/network/server_port", NetBridge.DEFAULT_PORT))
 	room_code_input.text_changed.connect(_on_room_code_edited)
 	_copy_reset_timer = Timer.new()
 	_copy_reset_timer.one_shot = true
@@ -95,6 +103,22 @@ func _ready() -> void:
 	mode_menu.classic_selected.connect(_start_local_mode.bind(Rules.Mode.CLASSIC))
 	mode_menu.greed_selected.connect(_start_local_mode.bind(Rules.Mode.GREED))
 
+	# 临时测试入口：方便随时重进新手教程（后续将移入设置界面）
+	_tutorial_test_btn = Button.new()
+	_tutorial_test_btn.text = "新手教程（测试）"
+	_tutorial_test_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_tutorial_test_btn.anchor_left = 0.0
+	_tutorial_test_btn.anchor_top = 1.0
+	_tutorial_test_btn.anchor_right = 0.0
+	_tutorial_test_btn.anchor_bottom = 1.0
+	_tutorial_test_btn.offset_left = 28.0
+	_tutorial_test_btn.offset_top = -60.0
+	_tutorial_test_btn.offset_right = 188.0
+	_tutorial_test_btn.offset_bottom = -22.0
+	_tutorial_test_btn.z_index = 20
+	_tutorial_test_btn.pressed.connect(_on_tutorial_accepted)
+	add_child(_tutorial_test_btn)
+
 	if local_test:
 		_start_local_mode(local_game_mode)
 		return
@@ -113,6 +137,33 @@ func _ready() -> void:
 	_refresh()
 	if auto_smoke:
 		game.connect_server("127.0.0.1", 24680)
+	elif TutorialProgress.should_prompt():
+		_show_tutorial_prompt()
+
+func _show_tutorial_prompt() -> void:
+	if _tutorial_prompt == null:
+		_tutorial_prompt = TutorialPrompt.new()
+		_tutorial_prompt.accepted.connect(_on_tutorial_accepted)
+		_tutorial_prompt.skipped.connect(_on_tutorial_skipped)
+		add_child(_tutorial_prompt)
+	_tutorial_prompt.open_prompt()
+
+func _on_tutorial_accepted() -> void:
+	TutorialProgress.mark_prompted()
+	if transition_wipe != null and not transition_wipe.is_busy():
+		transition_wipe.play_cut(_start_tutorial_match, Vector2(-0.885, 0.465))
+	else:
+		_start_tutorial_match()
+
+func _on_tutorial_skipped() -> void:
+	TutorialProgress.mark_prompted()
+	if is_instance_valid(mode_menu) and mode_menu.visible:
+		mode_menu._focus_default()
+
+func _start_tutorial_match() -> void:
+	mode_selected = true
+	match_view.set_entry_blend(1.0)
+	game.start_tutorial()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _room_settings_open and event is InputEventKey and event.pressed and not event.echo:
@@ -122,8 +173,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_online_game() -> void:
 	mode_selected = true
+	_start_auto_connect()
 	_refresh()
-	address_input.grab_focus()
+
+func _start_auto_connect() -> void:
+	if game.phase != "offline":
+		return
+	_auto_connect_pending = true
+	game.connect_server(address_input.text.strip_edges(), _port())
+	if game.phase != "connecting":
+		_auto_connect_pending = false
 
 func _start_local_mode(mode: Rules.Mode) -> void:
 	local_game_mode = mode
@@ -149,6 +208,7 @@ func _on_menu() -> void:
 
 func _return_to_mode_menu() -> void:
 	_room_settings_open = false
+	_auto_connect_pending = false
 	mode_selected = false
 	if game.role == "client" and game.phase != "offline":
 		game.disconnect_server()
@@ -275,12 +335,16 @@ func _on_start() -> void:
 	game.request_start()
 
 func _on_return() -> void:
-	if game.role == "local":
+	if game.is_tutorial():
+		game.start_tutorial()
+	elif game.role == "local":
 		game.start_local_test(local_player_count, local_initial_lives, local_game_mode)
 	else:
 		game.request_return_lobby()
 
 func _refresh() -> void:
+	if game.phase != "connecting":
+		_auto_connect_pending = false
 	var disconnected: bool = game.role == "none" and game.phase == "offline"
 	var in_match: bool = game.phase in ["round_intro", "choosing", "round_preview", "super_window", "result", "ended", "aborted"]
 	var in_lobby: bool = game.phase == "lobby"
@@ -298,6 +362,8 @@ func _refresh() -> void:
 	mode_menu.visible = show_mode_menu
 	online_menu.visible = show_online_menu
 	room_settings_page.visible = show_settings_page
+	if is_instance_valid(_tutorial_test_btn):
+		_tutorial_test_btn.visible = show_mode_menu and not auto_smoke
 
 	# 联机场景满幅插画自带右侧黑块，关闭纸底角标避免右下角冲突；进入独立设置页或主菜单时恢复角标
 	var want_corners: bool = not show_online_menu
@@ -337,11 +403,21 @@ func _refresh() -> void:
 
 	message_label.text = game.status
 
-	# 右侧黑底斜块内三个阶段互斥切换：连接 / 建房加房 / 房间大厅
+	# 选择联机模式后自动拨号：连接期间隐藏地址表单，仅在失败后回退到手动连接。
+	var auto_connecting: bool = _auto_connect_pending and game.phase == "connecting"
 	var show_connect: bool = game.phase in ["offline", "connecting", "reconnecting"]
 	connect_stage.visible = show_connect
 	dispatch_stage.visible = game.phase == "connected"
 	lobby_stage.visible = in_lobby
+	connection_row.visible = not auto_connecting
+	host_button.visible = not auto_connecting
+	network_hint.visible = true
+	if auto_connecting:
+		connect_zone_tag.text = "♦  AUTO DIAL  //  自动拨号"
+		network_hint.text = "正在自动接入 %s，无需填写地址；失败后可手动修改。" % address_input.text
+	else:
+		connect_zone_tag.text = "♦  LINE PARAMETERS  //  拨号参数"
+		network_hint.text = "公网使用 wss:// 域名或证书地址；本机测试填 127.0.0.1。"
 
 	var next_stage: String = "lobby" if in_lobby else ("dispatch" if game.phase == "connected" else ("connect" if show_connect else ""))
 

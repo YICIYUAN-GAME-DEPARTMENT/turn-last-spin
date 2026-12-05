@@ -16,6 +16,7 @@ const RESUME_WINDOW_MS := 60000
 
 @onready var _net = $"../Net"
 var role := "none" # none / client / local
+var tutorial_mode := false
 var phase := "offline"
 var status := "等待连接专服。"
 var room_code := ""
@@ -71,6 +72,9 @@ func local_id() -> int:
 func am_host() -> bool:
 	return is_room_owner()
 
+func is_tutorial() -> bool:
+	return tutorial_mode
+
 func start_local_test(player_count: int, lives: int, mode: Rules.Mode = Rules.Mode.CLASSIC) -> void:
 	if role == "client":
 		return
@@ -78,6 +82,7 @@ func start_local_test(player_count: int, lives: int, mode: Rules.Mode = Rules.Mo
 		_local_match.queue_free()
 		_local_match = null
 	role = "local"
+	tutorial_mode = false
 	phase = "offline"
 	_clear_room()
 	game_mode = mode
@@ -95,7 +100,40 @@ func start_local_test(player_count: int, lives: int, mode: Rules.Mode = Rules.Mo
 		if id == 1:
 			_on_client_event(kind, payload))
 	_local_serial += 1
-	_local_match.start(_local_serial, ids, initial_lives, mode, economy_settings.values(), 1)
+	_local_match.start(_local_serial, ids, initial_lives, mode, economy_settings.values(), 1, false)
+
+func start_tutorial() -> void:
+	if role == "client":
+		return
+	if _local_match != null:
+		_local_match.queue_free()
+		_local_match = null
+	role = "local"
+	tutorial_mode = true
+	phase = "offline"
+	_clear_room()
+	game_mode = Rules.Mode.CLASSIC
+	initial_lives = 1
+	members = [
+		{"id": 1, "name": "本地玩家", "ready": true, "online": true},
+		{"id": 2, "name": "代表·甲", "ready": true, "online": true},
+		{"id": 3, "name": "代表·乙", "ready": true, "online": true},
+		{"id": 4, "name": "代表·丙", "ready": true, "online": true}
+	]
+	var ids: Array = [1, 2, 3, 4]
+	owner_id = 1
+	_local_match = MatchSession.new()
+	add_child(_local_match)
+	_local_match.room_update.connect(_on_client_event)
+	_local_match.player_update.connect(func(id: int, kind: String, payload: Dictionary):
+		if id == 1:
+			_on_client_event(kind, payload))
+	_local_serial += 1
+	_local_match.start(_local_serial, ids, 1, Rules.Mode.CLASSIC, economy_settings.values(), 1, true)
+
+func advance_tutorial_round() -> void:
+	if tutorial_mode and _local_match != null:
+		_local_match.advance_tutorial_round()
 
 func is_room_owner() -> bool:
 	return owner_id != 0 and owner_id == local_id()
@@ -293,6 +331,7 @@ func _reset_connection(message: String) -> void:
 	_net.close_connection()
 	phase = "offline"
 	role = "none"
+	tutorial_mode = false
 	_player_id = 0
 	_resume_token = ""
 	_clear_room()

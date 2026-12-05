@@ -19,6 +19,9 @@ var progress: float = 0.0:
 		view_changed.emit(amount)
 var is_open: bool = false
 var available: bool = false
+var tutorial_block_entry: bool = false
+var tutorial_allowed_slot: int = -1
+var tutorial_block_buy: bool = false
 var game: Node
 var _can_batch: bool = false
 var balance: int = 0
@@ -108,6 +111,9 @@ func present(blocked: bool) -> void:
 func reset() -> void:
 	is_open = false
 	available = false
+	tutorial_block_entry = false
+	tutorial_allowed_slot = -1
+	tutorial_block_buy = false
 	_can_batch = false
 	offers.clear()
 	balance = 0
@@ -122,7 +128,7 @@ func reset() -> void:
 	progress = 0.0
 
 func _enter() -> void:
-	if not available or is_open:
+	if not available or tutorial_block_entry or is_open:
 		return
 	entry.release_focus()
 	is_open = true
@@ -168,9 +174,11 @@ func _affordable(slot: int) -> int:
 	return balance / price
 
 func _request_purchase(slot: int) -> void:
-	if not is_open or not available or game == null:
+	if not is_open or not available or tutorial_block_buy or game == null:
 		return
-	var quantity: int = _amounts[slot] if _can_batch else 1
+	if tutorial_allowed_slot >= 0 and slot != tutorial_allowed_slot:
+		return
+	var quantity: int = 1 if tutorial_allowed_slot >= 0 else (_amounts[slot] if _can_batch else 1)
 	game.buy_special_cards({KINDS[slot]: quantity})
 
 func animate_purchase(order: Dictionary) -> void:
@@ -260,18 +268,20 @@ func _position_controls() -> void:
 func _refresh_controls() -> void:
 	if not is_instance_valid(entry):
 		return
-	entry.disabled = not available
+	entry.disabled = not available or tutorial_block_entry
 	entry.accessibility_name = "打开特殊牌商店，余额 %d 筹码" % balance
 	if offers.size() != KINDS.size():
 		return
 	for slot in range(KINDS.size()):
 		var limit := _affordable(slot)
-		_amounts[slot] = clampi(_amounts[slot], 0, maxi(1, limit)) if _can_batch else 1
+		var slot_restricted: bool = tutorial_allowed_slot >= 0 and slot != tutorial_allowed_slot
+		var lock_qty: bool = tutorial_allowed_slot >= 0
+		_amounts[slot] = 1 if lock_qty else (clampi(_amounts[slot], 0, maxi(1, limit)) if _can_batch else 1)
 		var quantity: int = _amounts[slot]
 		var offer: Dictionary = offers[slot]
-		reduce_buttons[slot].disabled = quantity <= 0
-		add_buttons[slot].disabled = quantity >= limit
-		pickup_buttons[slot].disabled = quantity <= 0 or quantity > limit
+		reduce_buttons[slot].disabled = lock_qty or quantity <= 0
+		add_buttons[slot].disabled = lock_qty or quantity >= limit
+		pickup_buttons[slot].disabled = tutorial_block_buy or slot_restricted or quantity <= 0 or quantity > limit
 		var cost: int = game.shop_cost(KINDS[slot], quantity)
 		pickup_buttons[slot].text = "购买 · %dr" % cost if cost >= 0 else "购入库存"
 		card_buttons[slot].accessibility_name = "%s，单价 %dr" % [HandCard.SPECIAL_NAMES[offer["kind"]], int(offer["price"])]
@@ -372,8 +382,9 @@ func _draw() -> void:
 
 func _draw_briefcase_entry(opacity: float) -> void:
 	var rect := _entry_rect()
-	var hovered := is_instance_valid(entry) and (entry.is_hovered() or entry.has_focus()) and available
-	var alpha := opacity * (1.0 if available else 0.45)
+	var can_open := available and not tutorial_block_entry
+	var hovered := is_instance_valid(entry) and (entry.is_hovered() or entry.has_focus()) and can_open
+	var alpha := opacity * (1.0 if can_open else 0.45)
 	var bg := Color(Ink.INK, alpha) if hovered else Color(Ink.PAPER_CARD, alpha)
 	var fg := Color(Ink.PAPER_CARD, alpha) if hovered else Color(Ink.INK, alpha)
 	var accent := Color(Ink.CRIMSON, alpha)
@@ -393,8 +404,9 @@ func _draw_briefcase_entry(opacity: float) -> void:
 	# 文字标题与提示
 	draw_string(_font, Vector2(rect.position.x + 54.0, rect.position.y + 27.0), "暗市商店",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, fg)
+	var sub_hint := "购入特殊暗牌 ↗" if can_open else ("稍后开放" if tutorial_block_entry else "动画中暂不可用")
 	draw_string(_font, Vector2(rect.position.x + 54.0, rect.position.y + 45.0),
-		"购入特殊暗牌 ↗" if available else "动画中暂不可用",
+		sub_hint,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, accent if hovered else Color(Ink.INK_SOFT, alpha))
 
 func _draw_catalog_card(rect: Rect2, kind: String, alpha: float) -> void:

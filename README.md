@@ -25,7 +25,7 @@ Godot **4.7.1** / GDScript / Windows / Compatibility。
 godot --headless --path . -- --turn-server --turn-port=24680
 ```
 
-不配置证书时仅监听 **127.0.0.1 TCP**，只能本机测试。再启动两份客户端，点击「在线游戏」，填写服务器地址 `127.0.0.1` 和端口 `24680`，点击「连接专服」。连接后：
+不配置证书时仅监听 **127.0.0.1 TCP**，只能本机测试。再启动两份客户端，点击「在线游戏」。客户端会按 `project.godot` 的 `turn/network/server_address` 自动拨号（仓库默认是公网 WSS 地址）；本机测试若连不上会自动回退到地址输入框，填 `127.0.0.1:24680` 后点「连接专服」重试。连接后：
 
 1. 一人点「创建房间」，把显示的 **6 位房间码**发给其他人。
 2. 其他人在房间码输入框内填码并点击「加入房间」。
@@ -41,7 +41,7 @@ godot --headless --path . -- --turn-server --turn-port=24680
 godot --headless --path . -- --turn-server --turn-port=24680 --turn-wss-cert=/path/cert.pem --turn-wss-key=/path/key.pem
 ```
 
-客户端的服务器地址填写 `wss://域名或证书匹配的IP:24680`，并由 Godot/TLS 校验证书。默认地址配置于 `project.godot` 的 `turn/network/server_address`。**客户端只在选择在线游戏后发起连接**，保留 PR #2 的启动菜单。
+客户端地址与端口由 `project.godot` 的 `turn/network/server_address`、`turn/network/server_port` 配置（地址填 `wss://域名或证书匹配的IP:24680`），并由 Godot/TLS 校验证书。**选择「在线游戏」后会自动连接**，无需手动点连接；连接失败会回退到地址输入框，可改填 `127.0.0.1` 后点「连接专服」重试。
 
 已有的阿里云部署来自 PR #1 的协议 v2。**升级到本集成版之前，须先部署 v5 服务端和游戏逻辑，再使用 v5 客户端；本地验证不代表新版已部署云端。**运维步骤参考 [专服交接](docs/05-engineering/07-dedicated-server-handoff.md)。
 

@@ -23,6 +23,7 @@ var _rng := RandomNumberGenerator.new()
 var _timer := Timer.new()
 var _deadline_ms := 0
 var _local_player_id := 0
+var _tutorial_mode := false
 
 func _ready() -> void:
 	_rng.randomize()
@@ -30,9 +31,10 @@ func _ready() -> void:
 	add_child(_timer)
 	_timer.timeout.connect(_on_timer)
 
-func start(match_id: int, player_ids: Array, initial_lives: int, mode: Rules.Mode = Rules.Mode.CLASSIC, economy_values: Dictionary = {}, local_player_id: int = 0) -> void:
+func start(match_id: int, player_ids: Array, initial_lives: int, mode: Rules.Mode = Rules.Mode.CLASSIC, economy_values: Dictionary = {}, local_player_id: int = 0, tutorial_mode: bool = false) -> void:
 	_match_id = match_id
 	_local_player_id = local_player_id
+	_tutorial_mode = tutorial_mode
 	_state = Rules.make_state(player_ids, initial_lives, economy_values, mode)
 	_last_result.clear()
 	room_update.emit("match_started", {
@@ -107,8 +109,15 @@ func submit_local_action(player_id: int, action: Dictionary) -> void:
 	if _local_player_id != player_id or _state.get("phase") != "choosing" or not Rules.valid_action(_state, player_id, action):
 		return
 	_actions[player_id] = action.duplicate(true)
+	if _tutorial_mode:
+		_apply_tutorial_bot_reaction(action)
 	_publish_confirmations(_actions.keys())
 	_resolve_actions()
+
+func advance_tutorial_round() -> void:
+	if _tutorial_mode and _state.get("phase") == "result":
+		_timer.stop()
+		_begin_intro()
 
 func submit_local_super(player_id: int, direction: int) -> void:
 	if _local_player_id == player_id:
@@ -166,25 +175,103 @@ func _begin_intro() -> void:
 
 func _begin_round() -> void:
 	Rules.begin_round(_state, _rng)
+	if _tutorial_mode:
+		_apply_tutorial_initial_index()
 	_commits.clear()
 	_actions.clear()
 	_super_choices.clear()
 	_preview.clear()
 	_last_result.clear()
 	var duration: float = CHOOSE_SECONDS + _presentation_timing.wheel_stop_hold + PresentationTiming.INITIAL_CAMERA_RETURN_SECONDS
-	_timer.start(duration)
-	_deadline_ms = Time.get_ticks_msec() + int(duration * 1000)
+	if _tutorial_mode:
+		_timer.stop()
+		_deadline_ms = 0
+		duration = 0.0
+	else:
+		_timer.start(duration)
+		_deadline_ms = Time.get_ticks_msec() + int(duration * 1000)
 	room_update.emit("round_started", {"match_id": _match_id, "public": Rules.public_state(_state), "duration": duration})
 	if _local_player_id != 0:
 		for id in _state["alive"]:
 			if id == _local_player_id:
 				continue
-			_actions[id] = _bot_action(id)
+			_actions[id] = _tutorial_bot_action(int(id)) if _tutorial_mode else _bot_action(int(id))
 		_publish_confirmations(_actions.keys())
 		if not _state["alive"].has(_local_player_id):
 			_resolve_actions()
 	else:
 		_finish_if_ready()
+
+func _apply_tutorial_initial_index() -> void:
+	var alive_count: int = (_state.get("alive", []) as Array).size()
+	if alive_count <= 0:
+		return
+	var r: int = int(_state.get("round", 1))
+	var scripted: int = 0
+	match r:
+		1:
+			# 4 人存活 [1, 2, 3, 4]：初始指向代表·丙(3)，玩家+1 与代表·甲+1 合计 +2 → 命中代表·甲(1)
+			scripted = 3
+		2:
+			# 3 人存活 [1, 3, 4]：初始指向你(0)，玩家不出牌，代表·乙+1 → 命中代表·乙(1)
+			scripted = 0
+		3:
+			# 2 人存活 [1, 4]：初始指向代表·丙(1)，玩家出防御卡，代表·丙+1 → 命中你(0)并触发防御
+			scripted = 1
+		4:
+			# 2 人存活 [1, 4]：初始指向你(0)，根据玩家最终选择动态配合确保命中代表·丙(1)
+			scripted = 0
+		_:
+			scripted = 0
+	_state["initial_index"] = posmod(scripted, alive_count)
+
+func _tutorial_bot_action(player_id: int) -> Dictionary:
+	var r: int = int(_state.get("round", 1))
+	match r:
+		1:
+			return _bot_play_value(player_id, 1) if player_id == 2 else {"type": "pass"}
+		2:
+			return _bot_play_value(player_id, 1) if player_id == 3 else {"type": "pass"}
+		3:
+			return _bot_play_value(player_id, 1) if player_id == 4 else {"type": "pass"}
+		4:
+			return {"type": "pass"}
+		_:
+			return _bot_action(player_id)
+
+func _apply_tutorial_bot_reaction(local_action: Dictionary) -> void:
+	if int(_state.get("round", 0)) != 4:
+		return
+	var bot_id: int = 0
+	for id_var in _state.get("alive", []):
+		var id: int = int(id_var)
+		if id != _local_player_id:
+			bot_id = id
+			break
+	if bot_id == 0:
+		return
+	var local_delta: int = 0
+	var kind: String = str(local_action.get("type", "pass"))
+	if kind == "play":
+		local_delta = int(local_action.get("sign", 0))
+	elif kind == "change":
+		local_delta = int(local_action.get("value", 0)) * int(local_action.get("sign", 1))
+	# 初始指针在索引 0（玩家），2 人存活时总位移为奇数即可精准淘汰索引 1（最后一位人机）
+	if posmod(local_delta, 2) == 0:
+		_actions[bot_id] = _bot_play_value(bot_id, 1)
+	else:
+		_actions[bot_id] = {"type": "pass"}
+
+func _bot_play_value(player_id: int, wanted_value: int) -> Dictionary:
+	var hand: Array = _state["hands"].get(player_id, [])
+	for card_var in hand:
+		var card: Dictionary = card_var
+		if int(card.get("value", 0)) == wanted_value:
+			return {"type": "play", "card_id": card["id"], "sign": wanted_value}
+	if not hand.is_empty():
+		var fallback: Dictionary = hand[0]
+		return {"type": "play", "card_id": fallback["id"], "sign": fallback["value"]}
+	return {"type": "pass"}
 
 func _bot_action(player_id: int) -> Dictionary:
 	var hand: Array = _state["hands"].get(player_id, [])
@@ -254,6 +341,10 @@ func _finish_round() -> void:
 	print("TURN_ROUND match=%d round=%d hit=%d eliminated=%d winner=%d stats_ok=true" % [
 		_match_id, outcome["round"], outcome["hit_peer"], outcome["eliminated"], outcome["winner"]])
 	if _state["phase"] == "result":
+		if _tutorial_mode:
+			# 教程模式下等待玩家阅读完本轮结算简报并点击“下一回合”再推进
+			_deadline_ms = 0
+			return
 		var paid := false
 		for id in _state["balances"]:
 			if int(_state["balances"][id]) > int(before.get(id, 0)):

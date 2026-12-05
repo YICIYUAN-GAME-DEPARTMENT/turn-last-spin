@@ -5,7 +5,7 @@
 [ext_resource type="Script" uid="uid://cxatrsesl37eg" path="res://scripts/session/game_session.gd" id="3_session"]
 [ext_resource type="PackedScene" uid="uid://ky661k0wxs7n" path="res://scenes/ui/match_view.tscn" id="4_match"]
 [ext_resource type="PackedScene" uid="uid://btk0fpkcd5rcp" path="res://scenes/ui/mode_menu.tscn" id="5_menu"]
-[ext_resource type="Resource" path="res://ui/economy_settings.tres" id="6_economy"]
+[ext_resource type="Resource" uid="uid://dfv5agiuxqj4i" path="res://ui/economy_settings.tres" id="6_economy"]
 [ext_resource type="Theme" uid="uid://daj6mxbdagpdl" path="res://ui/editorial_theme.tres" id="7_theme"]
 [ext_resource type="Script" uid="uid://dood2nf0y4a72" path="res://scripts/ui/editorial_paper.gd" id="8_paper"]
 [ext_resource type="FontVariation" uid="uid://ck4onpkxgjcch" path="res://ui/fonts/cjk_sans.tres" id="9_cjk_sans"]
@@ -134,7 +134,6 @@ mouse_filter = 2
 script = ExtResource("8_paper")
 
 [node name="ModeMenu" parent="." unique_id=1223306581 instance=ExtResource("5_menu")]
-visible = false
 layout_mode = 1
 
 [node name="OnlineMenu" type="Control" parent="." unique_id=2111585017]
@@ -628,6 +627,7 @@ serif_font = SubResource("EditorialSerif")
 
 [node name="RoomSettingsPage" type="Control" parent="." unique_id=921144378]
 unique_name_in_owner = true
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

@@ -5,8 +5,8 @@
 [ext_resource type="Script" uid="uid://bm11r40yn0rpd" path="res://scripts/ui/mode_dial.gd" id="3_dial"]
 [ext_resource type="Texture2D" uid="uid://dooqnryxwl1vq" path="res://assets/ui/hero_roundtable.png" id="4_art"]
 [ext_resource type="Script" uid="uid://bydfp46p85f25" path="res://scripts/ui/mode_dial_option.gd" id="5_option"]
-[ext_resource type="FontVariation" path="res://ui/fonts/cjk_sans.tres" id="9_cjk_sans"]
-[ext_resource type="FontVariation" path="res://ui/fonts/cjk_serif.tres" id="9_cjk_serif"]
+[ext_resource type="FontVariation" uid="uid://ck4onpkxgjcch" path="res://ui/fonts/cjk_sans.tres" id="9_cjk_sans"]
+[ext_resource type="FontVariation" uid="uid://cic2bj5yy2mm3" path="res://ui/fonts/cjk_serif.tres" id="9_cjk_serif"]
 
 [sub_resource type="SystemFont" id="SubtitleSerif"]
 fallbacks = Array[Font]([ExtResource("9_cjk_serif")])
