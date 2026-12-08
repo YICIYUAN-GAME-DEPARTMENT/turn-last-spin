@@ -6,16 +6,10 @@ const TEX_MINUS1: Texture2D = preload("res://assets/cards/card_minus1.png")
 const TEX_DEFENSE: Texture2D = preload("res://assets/cards/card_defense.png")
 const TEX_CHANGE: Texture2D = preload("res://assets/cards/card_change.png")
 const TEX_SUPER: Texture2D = preload("res://assets/cards/card_super.png")
-const BACK_PATH := "res://assets/cards/card_back.png"
-static var _back_checked: bool = false
-static var _back_tex: Texture2D = null
+const TEX_BACK: Texture2D = preload("res://assets/cards/card_back.png")
 
 static func texture_for_back() -> Texture2D:
-	if not _back_checked:
-		_back_checked = true
-		if ResourceLoader.exists(BACK_PATH):
-			_back_tex = load(BACK_PATH) as Texture2D
-	return _back_tex
+	return TEX_BACK
 
 static func texture_for_hand(kind: String, value: int = 1) -> Texture2D:
 	match kind:

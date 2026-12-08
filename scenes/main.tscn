@@ -289,10 +289,10 @@ autowrap_mode = 3
 
 [node name="DarkZone" type="Control" parent="OnlineMenu" unique_id=194550119]
 layout_mode = 1
-anchor_left = 0.53
-anchor_top = 0.525
-anchor_right = 0.765
-anchor_bottom = 0.962
+anchor_left = 0.515
+anchor_top = 0.515
+anchor_right = 0.768
+anchor_bottom = 0.968
 grow_horizontal = 0
 grow_vertical = 0
 
@@ -516,13 +516,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="RosterHeading" type="Label" parent="OnlineMenu/DarkZone/LobbyStage" unique_id=1163526688]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.768627, 0.141176, 0.215686, 1)
 theme_override_fonts/font = SubResource("EditorialMono")
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "♦  ATTENDEES  //  圆桌出席名单"
 
 [node name="Roster" type="Label" parent="OnlineMenu/DarkZone/LobbyStage" unique_id=1223826888]
@@ -540,7 +540,7 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 6
 
 [node name="LobbyRule" type="HSeparator" parent="OnlineMenu/DarkZone/LobbyStage" unique_id=846969650]
 layout_mode = 2
@@ -556,7 +556,7 @@ autowrap_mode = 3
 
 [node name="ReadyButton" type="Button" parent="OnlineMenu/DarkZone/LobbyStage" unique_id=148112763]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 accessibility_name = "盖章准备"
@@ -579,7 +579,7 @@ serif_font = SubResource("EditorialSerif")
 
 [node name="StartButton" type="Button" parent="OnlineMenu/DarkZone/LobbyStage" unique_id=2093793226]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 accessibility_name = "房主开始对局"
@@ -602,7 +602,7 @@ serif_font = SubResource("EditorialSerif")
 
 [node name="RoomSettingsButton" type="Button" parent="OnlineMenu/DarkZone/LobbyStage" unique_id=1764416372]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 accessibility_name = "房间设置"

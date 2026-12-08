@@ -10,7 +10,7 @@ const Ink = preload("res://scripts/ui/editorial_ink.gd")
 const CardArt = preload("res://scripts/ui/card_art.gd")
 const Rules = preload("res://scripts/core/game_rules.gd")
 
-const DECK_SIZE := Vector2(44.0, 60.0)
+const DECK_SIZE := Vector2(40.0, 62.0)
 
 # 美术参考规范色板（取自卡面、Loading Logo 与 TURN LAST SPIN Logo）
 const CHARCOAL := Color("363636")

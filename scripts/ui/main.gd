@@ -7,6 +7,7 @@ const TutorialPrompt = preload("res://scripts/ui/tutorial_prompt.gd")
 const LocalSetupPage = preload("res://scripts/ui/local_setup_page.gd")
 const GameSettingsPage = preload("res://scripts/ui/game_settings_page.gd")
 const StartupSplash = preload("res://scripts/ui/startup_splash.gd")
+const AvatarArt = preload("res://scripts/ui/avatar_art.gd")
 ## 启动菜单、联机场景（连线 / 建房加房 / 房间大厅）、独立房间设置页与对局界面。
 
 @export_group("本地测试")
@@ -818,12 +819,18 @@ func _refresh_lobby() -> void:
 		member_list.remove_child(child)
 		child.queue_free()
 
+	var member_ids: Array[int] = []
+	for member in game.members:
+		member_ids.append(int(member.get("id", 0)))
+	AvatarArt.sync_room_members(game.room_code, member_ids)
+
 	var lines: Array[String] = ["房间码：%s  |  最多 12 人" % game.room_code]
 	for idx in range(game.members.size()):
 		var member: Dictionary = game.members[idx]
 		var row = MemberRowScript.new()
 		member_list.add_child(row)
-		row.setup(idx + 1, member, game.local_id(), game.owner_id, true)
+		var avatar_idx: int = AvatarArt.avatar_index_for(int(member.get("id", 0)))
+		row.setup(idx + 1, member, game.local_id(), game.owner_id, true, avatar_idx)
 		lines.append("%s%s    %s%s" % [
 			str(member["name"]), " (YOU)" if int(member["id"]) == game.local_id() else "",
 			"已准备" if bool(member["ready"]) else "未准备",
